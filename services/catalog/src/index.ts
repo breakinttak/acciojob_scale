@@ -5,14 +5,14 @@ import Redis from 'ioredis';
 import { createLogger } from '@blinkut/logger';
 import { createDatabase } from '@blinkut/database';
 import { createKafkaClient } from '@blinkut/kafka-client';
-import { loadConfig } from './config';
+import { loadCatalogConfig } from '@blinkut/config';
 import { CatalogRepository } from './repository';
 import { CatalogCache } from './cache';
 import { InventoryEventsConsumer } from './consumer';
 import { registerRoutes } from './routes';
 
 async function main() {
-  const config = loadConfig();
+  const config = loadCatalogConfig();
   const logger = createLogger({
     serviceName: 'catalog',
     level: config.logLevel,

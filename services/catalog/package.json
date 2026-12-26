@@ -18,6 +18,7 @@
     "@blinkut/logger": "workspace:*",
     "@blinkut/database": "workspace:*",
     "@blinkut/kafka-client": "workspace:*",
+    "@blinkut/config": "workspace:*",
     "prom-client": "^15.1.0",
     "dotenv": "^16.3.1"
   },

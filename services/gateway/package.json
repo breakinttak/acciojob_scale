@@ -1,6 +1,7 @@
 {
   "name": "@blinkut/gateway",
   "version": "1.0.0",
+  "type": "module",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -11,22 +12,19 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@blinkut/config": "workspace:*",
     "@blinkut/logger": "workspace:*",
     "@blinkut/shared-types": "workspace:*",
     "@fastify/cors": "^8.5.0",
-    "@fastify/helmet": "^11.1.1",
-    "@fastify/jwt": "^7.2.4",
+    "@fastify/http-proxy": "^9.3.0",
     "@fastify/rate-limit": "^9.1.0",
-    "@fastify/redis": "^6.1.1",
-    "axios": "^1.6.5",
     "dotenv": "^16.3.1",
-    "express": "^5.3.0",
     "fastify": "^4.25.2",
     "ioredis": "^5.3.2",
-    "prom-client": "^15.1.0"
+    "jsonwebtoken": "^9.0.2"
   },
   "devDependencies": {
-    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.5",
     "@types/node": "^20.10.6",
     "tsx": "^4.7.0",
     "typescript": "^5.3.3",

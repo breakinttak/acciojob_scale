@@ -3,17 +3,17 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import Redis from 'ioredis';
 import { createLogger } from '@blinkut/logger';
-import { createDatabase } from '@blinkut/database';
+import { createDatabase, DatabaseClient } from '@blinkut/database';
 import { createKafkaClient } from '@blinkut/kafka-client';
-import { loadConfig } from './config';
+import { loadInventoryConfig } from '@blinkut/config';
+import { OutboxPublisher } from '@blinkut/outbox';
 import { InventoryRepository } from './repository';
 import { InventoryCache } from './cache';
 import { ReservationExpiryJob } from './jobs';
-import { OutboxPublisher } from './outbox-publisher';
 import { registerRoutes } from './routes';
 
 async function main() {
-  const config = loadConfig();
+  const config = loadInventoryConfig();
   const logger = createLogger({
     serviceName: 'inventory',
     level: config.logLevel,
@@ -27,6 +27,16 @@ async function main() {
   // Initialize database
   const db = createDatabase(config.postgres, logger);
   logger.info('Database connected');
+
+  // Initialize test database if configured
+  let testDb: DatabaseClient | null = null;
+  if (config.testPostgres) {
+    testDb = createDatabase(config.testPostgres, logger);
+    logger.info('Test database connected', {
+      host: config.testPostgres.host,
+      database: config.testPostgres.database,
+    });
+  }
 
   // Initialize Redis
   const redis = new Redis({
@@ -61,7 +71,6 @@ async function main() {
   const outboxPublisher = new OutboxPublisher(db, kafka, logger, 1000);
   await outboxPublisher.start();
 
-  // Initialize Fastify
   const fastify = Fastify({
     logger: false, // Use our custom logger
     requestIdHeader: 'x-correlation-id',
@@ -74,7 +83,7 @@ async function main() {
   });
 
   // Register routes
-  registerRoutes(fastify, repository, cache, db, logger, {
+  registerRoutes(fastify, repository, cache, db, testDb, logger, {
     enableEvalEndpoints: config.enableEvalEndpoints,
     reservationTtlSeconds: config.reservationTtlSeconds,
   });

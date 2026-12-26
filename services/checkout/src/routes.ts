@@ -122,39 +122,38 @@ export function registerRoutes(
         correlationId,
       });
 
-      // Step 5: Initiate payment (async - webhook will confirm)
-      try {
-        await paymentClient.initiatePayment({
-          orderId: order.id,
-          amount: totalAmount,
-          userId,
-          correlationId,
-        });
-      } catch (error) {
-        // Payment initiation failed - compensate
-        logger.error('Payment initiation failed, compensating', error as Error, {
-          orderId: order.id,
-          correlationId,
-        });
+      // Step 5: Create payment intent (Stripe compatible)
+      const paymentIntent = await paymentClient.createPaymentIntent({
+        amount: Math.round(totalAmount * 100), // Convert to cents
+        currency: 'usd',
+        metadata: {
+          order_id: order.id,
+          user_id: userId,
+          reservation_id: reservation_id,
+        },
+      });
 
-        await repository.failOrder(order.id, 'payment_failed', correlationId);
-        await inventoryClient.releaseReservation(reservation_id, 'payment_initiation_failed', correlationId);
+      // Update order with payment intent ID
+      await repository.updateOrderPaymentIntent(order.id, paymentIntent.id);
 
-        return reply.code(500).send({
-          error: 'Payment initiation failed',
-        });
-      }
+      // Step 6: Confirm payment intent (auto-confirm for mock)
+      await paymentClient.confirmPaymentIntent(paymentIntent.id);
 
-      // Step 6: Return order (payment processing async)
+      // Note: Payment completion is handled by webhook
+
+      // Step 7: Return order with client_secret for frontend
       logger.info('Order created, payment initiated', {
         orderId: order.id,
-        reservationId: reservation_id,
+        paymentIntentId: paymentIntent.id,
+        status: paymentIntent.status,
         correlationId,
       });
 
       return reply.code(200).send({
         order_id: order.id,
-        status: order.status as any,
+        status: 'PENDING',
+        payment_intent_id: paymentIntent.id,
+        client_secret: paymentIntent.client_secret,
       });
     } catch (error) {
       logger.error('Checkout failed', error as Error, {

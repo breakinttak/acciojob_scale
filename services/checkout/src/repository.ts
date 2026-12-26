@@ -378,4 +378,31 @@ export class CheckoutRepository {
       return null;
     }
   }
+
+  /**
+   * Update order with payment intent ID
+   */
+  async updateOrderPaymentIntent(orderId: string, paymentIntentId: string): Promise<void> {
+    try {
+      await this.db.db
+        .updateTable('orders')
+        .set({
+          payment_id: paymentIntentId,
+          updated_at: new Date(),
+        })
+        .where('id', '=', orderId)
+        .execute();
+
+      this.logger.debug('Order updated with payment intent', {
+        orderId,
+        paymentIntentId,
+      });
+    } catch (error) {
+      this.logger.error('Failed to update order with payment intent', error as Error, {
+        orderId,
+        paymentIntentId,
+      });
+      throw error;
+    }
+  }
 }

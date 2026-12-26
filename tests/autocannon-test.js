@@ -3,37 +3,35 @@
 const autocannon = require('autocannon');
 
 // Test configuration
-const TEST_DURATION = 30; // seconds
-const CONNECTIONS = 100;
-const PIPELINING = 10;
+const TEST_DURATION = parseInt(process.env.TEST_DURATION || '30');
+const CONNECTIONS = parseInt(process.env.TEST_CONNECTIONS || '100');
+const PIPELINING = parseInt(process.env.TEST_PIPELINING || '10');
 
-const INVENTORY_URL = process.env.INVENTORY_URL || 'http://localhost:3002';
-const CATALOG_URL = process.env.CATALOG_URL || 'http://localhost:3001';
-const CHECKOUT_URL = process.env.CHECKOUT_URL || 'http://localhost:3003';
+const GATEWAY_URL = process.env.GATEWAY_URL || 'http://localhost:3000';
+const STORE_ID = process.env.STORE_ID || 'store_001';
+const PRODUCT_ID = process.env.PRODUCT_ID || 'prod_001';
 
-console.log('\n🚀 Starting Autocannon Load Tests\n');
-console.log('Configuration:');
+console.log('\n Starting Autocannon Load Tests\n');
+console.log(`  Gateway URL: ${GATEWAY_URL}`);
 console.log(`  Duration: ${TEST_DURATION}s`);
 console.log(`  Connections: ${CONNECTIONS}`);
 console.log(`  Pipelining: ${PIPELINING}`);
-console.log(`  Inventory URL: ${INVENTORY_URL}`);
-console.log(`  Catalog URL: ${CATALOG_URL}`);
-console.log(`  Checkout URL: ${CHECKOUT_URL}`);
+
 console.log('\n' + '='.repeat(60) + '\n');
 
 async function runTest(name, config) {
-  console.log(`\n📊 Test: ${name}`);
+  console.log(`\nTest: ${name}`);
   console.log('─'.repeat(60));
   
   return new Promise((resolve, reject) => {
     const instance = autocannon(config, (err, result) => {
       if (err) {
-        console.error(`❌ Test failed: ${err.message}`);
+        console.error(` Test failed: ${err.message}`);
         reject(err);
         return;
       }
 
-      console.log('\n✅ Results:');
+      console.log('\n Results:');
       console.log(`  Requests:     ${result.requests.total}`);
       console.log(`  Duration:     ${result.duration}s`);
       console.log(`  Throughput:   ${Math.round(result.requests.average)} req/s`);
@@ -51,7 +49,7 @@ async function runTest(name, config) {
       console.log(`  Error Rate:   ${errorRate}%`);
 
       if (result.errors > 0 || result.non2xx > result.requests.total * 0.01) {
-        console.log('\n⚠️  Warning: High error rate detected!');
+        console.log('\n  Warning: High error rate detected!');
       }
 
       resolve(result);
@@ -65,9 +63,9 @@ async function main() {
   const results = {};
 
   try {
-    // Test 1: Health Check (Inventory)
-    results.healthCheck = await runTest('Health Check - Inventory', {
-      url: `${INVENTORY_URL}/health`,
+    // Test 1: Health Check
+    results.healthCheck = await runTest('Health Check - Gateway', {
+      url: `${GATEWAY_URL}/health`,
       duration: 10,
       connections: 50,
       pipelining: 1,
@@ -75,16 +73,15 @@ async function main() {
 
     // Test 2: Reserve Inventory (Critical Path)
     results.reserve = await runTest('Reserve Inventory', {
-      url: `${INVENTORY_URL}/api/cart/reserve`,
+      url: `${GATEWAY_URL}/api/cart/reserve`,
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'x-user-id': 'test-user-' + Date.now(),
-        'x-correlation-id': 'load-test-' + Date.now(),
       },
       body: JSON.stringify({
-        store_id: 'store_001',
-        product_id: 'prod_001',
+        store_id: STORE_ID,
+        product_id: PRODUCT_ID,
         qty: 1,
       }),
       duration: TEST_DURATION,
@@ -94,7 +91,7 @@ async function main() {
 
     // Test 3: Get Products (Catalog - Read Path)
     results.catalog = await runTest('Get Products - Catalog', {
-      url: `${CATALOG_URL}/api/stores/store_001/products`,
+      url: `${GATEWAY_URL}/api/stores/${STORE_ID}/products/${PRODUCT_ID}`,
       duration: TEST_DURATION,
       connections: CONNECTIONS,
       pipelining: PIPELINING,
@@ -102,7 +99,7 @@ async function main() {
 
     // Print Summary
     console.log('\n' + '='.repeat(60));
-    console.log('\n📈 SUMMARY\n');
+    console.log('\n SUMMARY\n');
     console.log('Test                     | RPS    | p95 (ms) | Errors');
     console.log('─'.repeat(60));
     
@@ -118,16 +115,16 @@ async function main() {
     // Check for zero-oversell (if reserve test was run)
     if (results.reserve) {
       const totalReservations = results.reserve['2xx'];
-      console.log(`\n✅ Total Successful Reservations: ${totalReservations}`);
-      console.log('⚠️  Note: Verify in database that no overselling occurred');
+      console.log(`\n Total Successful Reservations: ${totalReservations}`);
+      console.log('  Note: Verify in database that no overselling occurred');
       console.log('   Query: SELECT available_quantity, reserved_quantity FROM inventory WHERE product_id = \'prod_001\';');
     }
 
-    console.log('\n✅ Load tests completed!\n');
+    console.log('\n Load tests completed!\n');
     process.exit(0);
 
   } catch (error) {
-    console.error('\n❌ Load test failed:', error.message);
+    console.error('\n Load test failed:', error.message);
     process.exit(1);
   }
 }

@@ -77,23 +77,44 @@ export interface PaymentFailedPayload {
   error: string;
 }
 
-// Event type constants
+// Event type constants - all mapped to 3 Kafka topics
 export const EventTypes = {
-  // Inventory
+  // Inventory events -> 'inventory' topic
   INVENTORY_RESERVED: 'inventory.reserved',
   INVENTORY_CONFIRMED: 'inventory.confirmed',
   INVENTORY_RELEASED: 'inventory.released',
   INVENTORY_STOCK_UPDATED: 'inventory.stock_updated',
   
-  // Orders
+  // Order events -> 'order' topic
   ORDER_CREATED: 'order.created',
   ORDER_CONFIRMED: 'order.confirmed',
   ORDER_FAILED: 'order.failed',
   
-  // Payments
+  // Payment events -> 'payment' topic
   PAYMENT_INITIATED: 'payment.initiated',
   PAYMENT_SUCCEEDED: 'payment.succeeded',
   PAYMENT_FAILED: 'payment.failed',
 } as const;
 
 export type EventType = typeof EventTypes[keyof typeof EventTypes];
+
+// Map event types to Kafka topics (3 topics total)
+export const EVENT_TO_TOPIC_MAP: Record<EventType, string> = {
+  'inventory.reserved': 'inventory',
+  'inventory.confirmed': 'inventory',
+  'inventory.released': 'inventory',
+  'inventory.stock_updated': 'inventory',
+  
+  'order.created': 'order',
+  'order.confirmed': 'order',
+  'order.failed': 'order',
+  
+  'payment.initiated': 'payment',
+  'payment.succeeded': 'payment',
+  'payment.failed': 'payment',
+};
+
+// Get topic name for an event type
+export function getTopicForEvent(eventType: EventType): string {
+  return EVENT_TO_TOPIC_MAP[eventType] || 'inventory';
+}

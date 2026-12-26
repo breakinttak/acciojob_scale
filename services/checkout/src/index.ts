@@ -6,16 +6,16 @@ import Redis from 'ioredis';
 import { createLogger } from '@blinkut/logger';
 import { createDatabase } from '@blinkut/database';
 import { createKafkaClient } from '@blinkut/kafka-client';
-import { loadConfig } from './config';
+import { loadCheckoutConfig } from '@blinkut/config';
+import { OutboxPublisher } from '@blinkut/outbox';
 import { CheckoutRepository } from './repository';
 import { PaymentClient } from './clients/payment-client';
 import { InventoryClient } from './clients/inventory-client';
 import { WebhookVerifier } from './webhook';
 import { registerRoutes } from './routes';
-import { OutboxPublisher } from './outbox-publisher';
 
 async function main() {
-  const config = loadConfig();
+  const config = loadCheckoutConfig();
   const logger = createLogger({
     serviceName: 'checkout',
     level: config.logLevel,
@@ -54,7 +54,11 @@ async function main() {
 
   // Initialize repository and clients
   const repository = new CheckoutRepository(db, logger);
-  const paymentClient = new PaymentClient(config.paymentServiceUrl, logger);
+  const paymentClient = new PaymentClient(
+    config.paymentServiceUrl,
+    config.paymentApiKey,
+    logger,
+  );
   const inventoryClient = new InventoryClient(config.inventoryServiceUrl, logger);
   const webhookVerifier = new WebhookVerifier(config.paymentWebhookSecret, logger);
 

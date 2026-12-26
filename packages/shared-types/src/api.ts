@@ -20,6 +20,8 @@ export interface CheckoutRequest {
 export interface CheckoutResponse {
   order_id: string;
   status: ApiOrderStatus;
+  payment_intent_id?: string;
+  client_secret?: string;
 }
 
 // Order

@@ -1,11 +1,12 @@
 import { DatabaseClient } from '@blinkut/database';
-import { KafkaClient, createEventEnvelope } from '@blinkut/kafka-client';
+import { KafkaClient } from '@blinkut/kafka-client';
 import { AppLogger } from '@blinkut/logger';
+import { getTopicForEvent, EventType } from '@blinkut/shared-types';
 
 /**
  * Outbox pattern publisher
  * Polls unpublished events from outbox table and publishes to Kafka
- * This ensures at-least-once delivery without dual writes
+ * Ensures at-least-once delivery without dual writes
  */
 export class OutboxPublisher {
   private intervalId?: NodeJS.Timeout;
@@ -16,6 +17,7 @@ export class OutboxPublisher {
     private kafka: KafkaClient,
     private logger: AppLogger,
     private pollIntervalMs: number = 1000,
+    private batchSize: number = 100,
   ) {}
 
   async start(): Promise<void> {
@@ -27,6 +29,7 @@ export class OutboxPublisher {
     this.isRunning = true;
     this.logger.info('Starting outbox publisher', {
       pollIntervalMs: this.pollIntervalMs,
+      batchSize: this.batchSize,
     });
 
     this.intervalId = setInterval(() => {
@@ -47,13 +50,13 @@ export class OutboxPublisher {
 
   private async publishPendingEvents(): Promise<void> {
     try {
-      // Fetch unpublished events (batch of 100)
+      // Fetch unpublished events
       const events = await this.db.db
         .selectFrom('outbox')
         .selectAll()
         .where('published_at', 'is', null)
         .orderBy('created_at', 'asc')
-        .limit(100)
+        .limit(this.batchSize)
         .execute();
 
       if (events.length === 0) {
@@ -66,10 +69,6 @@ export class OutboxPublisher {
 
       for (const event of events) {
         try {
-          // Construct partition key (store_id:product_id for ordering)
-          const partitionKey = event.aggregate_id;
-
-          // Publish to Kafka
           const envelope = {
             event_id: event.event_id,
             event_type: event.event_type,
@@ -79,19 +78,20 @@ export class OutboxPublisher {
             payload: event.payload,
           };
 
-          await this.kafka.publish(event.event_type, envelope, partitionKey);
+          const topic = getTopicForEvent(event.event_type as EventType);
+          await this.kafka.publish(topic, envelope, event.aggregate_id);
 
           // Mark as published
           await this.db.db
             .updateTable('outbox')
             .set({ published_at: new Date() })
-            .where('id', '=', event.id)
+            .where('id', '=', event.id!)
             .execute();
 
           this.logger.debug('Event published', {
             eventId: event.event_id,
             eventType: event.event_type,
-            aggregateId: event.aggregate_id,
+            topic,
           });
         } catch (error) {
           this.logger.error('Failed to publish event', error as Error, {

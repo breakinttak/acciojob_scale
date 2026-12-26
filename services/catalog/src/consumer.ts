@@ -19,12 +19,8 @@ export class InventoryEventsConsumer {
   ) {}
 
   async start(): Promise<void> {
-    const topics = [
-      EventTypes.INVENTORY_RESERVED,
-      EventTypes.INVENTORY_CONFIRMED,
-      EventTypes.INVENTORY_RELEASED,
-      EventTypes.INVENTORY_STOCK_UPDATED,
-    ];
+    // Subscribe to 'inventory' topic for all inventory events
+    const topics = ['inventory'];
 
     this.logger.info('Starting inventory events consumer', { topics });
 

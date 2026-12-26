@@ -16,7 +16,7 @@ export const options = {
       stages: [
         { duration: '10s', target: 100 },   // Ramp up
         { duration: '30s', target: 500 },   // Spike
-        { duration: '20s', target: 1000 },  // Peak
+        { duration: '20s', target: 10000 },  // Peak
         { duration: '20s', target: 500 },   // Cool down
         { duration: '10s', target: 0 },     // End
       ],
