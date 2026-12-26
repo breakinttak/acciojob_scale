@@ -205,13 +205,6 @@ export function registerRoutes(
       });
     }
   });
-        correlationId,
-      });
-      return reply.code(500).send({
-        error: "Internal server error",
-      });
-    }
-  });
 
   // Test evaluation endpoint (only enabled in test mode)
   if (config.enableEvalEndpoints) {

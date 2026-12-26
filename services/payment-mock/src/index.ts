@@ -302,7 +302,7 @@ async function sendWebhook(paymentIntent: PaymentIntent): Promise<void> {
     }
   } catch (error) {
     logger.error('Failed to send webhook', error as Error, {
-      eventId: event.id,
+      paymentId: payload.payment_id,
       webhookUrl,
     });
   }
