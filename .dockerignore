@@ -1,0 +1,17 @@
+node_modules
+dist
+*.log
+.env
+.env.local
+.git
+.gitignore
+*.md
+!README.md
+tests
+coverage
+.vscode
+.idea
+volumes
+postgres-data
+redis-data
+kafka-data

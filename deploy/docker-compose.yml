@@ -1,0 +1,248 @@
+version: '3.9'
+
+services:
+  # Infrastructure
+  postgres:
+    image: postgres:16-alpine
+    container_name: blinkut-postgres
+    environment:
+      POSTGRES_USER: blinkut
+      POSTGRES_PASSWORD: blinkut_dev
+      POSTGRES_DB: blinkut
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../database/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blinkut"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: blinkut-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Note: Using Aiven Kafka in production, local Redpanda for dev
+  redpanda:
+    image: redpandadata/redpanda:v23.3.3
+    container_name: blinkut-redpanda
+    command:
+      - redpanda
+      - start
+      - --smp 1
+      - --memory 1G
+      - --reserve-memory 0M
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+      - --pandaproxy-addr 0.0.0.0:8082
+      - --advertise-pandaproxy-addr localhost:8082
+    ports:
+      - "9092:9092"
+      - "8082:8082"
+      - "9644:9644"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Observability
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: blinkut-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: blinkut-grafana
+    ports:
+      - "3010:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - prometheus
+
+  # Services
+  gateway:
+    build:
+      context: ../
+      dockerfile: services/gateway/Dockerfile
+    container_name: blinkut-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - CATALOG_SERVICE_URL=http://catalog:3001
+      - INVENTORY_SERVICE_URL=http://inventory:3002
+      - CHECKOUT_SERVICE_URL=http://checkout:3003
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - LOG_LEVEL=info
+    env_file:
+      - ../.env
+    depends_on:
+      - redis
+      - catalog
+      - inventory
+      - checkout
+    restart: unless-stopped
+
+  catalog:
+    build:
+      context: ../
+      dockerfile: services/catalog/Dockerfile
+    container_name: blinkut-catalog
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=blinkut
+      - POSTGRES_PASSWORD=blinkut_dev
+      - POSTGRES_DB=blinkut
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - KAFKA_BROKERS=redpanda:29092
+      - LOG_LEVEL=info
+    env_file:
+      - ../.env
+    depends_on:
+      - postgres
+      - redis
+      - redpanda
+    restart: unless-stopped
+
+  inventory:
+    build:
+      context: ../
+      dockerfile: services/inventory/Dockerfile
+    container_name: blinkut-inventory
+    ports:
+      - "3002:3002"
+    environment:
+      - NODE_ENV=development
+      - PORT=3002
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=blinkut
+      - POSTGRES_PASSWORD=blinkut_dev
+      - POSTGRES_DB=blinkut
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - KAFKA_BROKERS=redpanda:29092
+      - LOG_LEVEL=info
+      - ENABLE_EVAL_ENDPOINTS=true
+    env_file:
+      - ../.env
+    depends_on:
+      - postgres
+      - redis
+      - redpanda
+    restart: unless-stopped
+
+  checkout:
+    build:
+      context: ../
+      dockerfile: services/checkout/Dockerfile
+    container_name: blinkut-checkout
+    ports:
+      - "3003:3003"
+    environment:
+      - NODE_ENV=development
+      - PORT=3003
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=blinkut
+      - POSTGRES_PASSWORD=blinkut_dev
+      - POSTGRES_DB=blinkut
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - KAFKA_BROKERS=redpanda:29092
+      - PAYMENT_SERVICE_URL=http://payment-mock:3004
+      - INVENTORY_SERVICE_URL=http://inventory:3002
+      - PAYMENT_WEBHOOK_SECRET=whsec_aiopen_r2_test
+      - LOG_LEVEL=info
+    env_file:
+      - ../.env
+    depends_on:
+      - postgres
+      - redis
+      - redpanda
+      - inventory
+      - payment-mock
+    restart: unless-stopped
+
+  payment-mock:
+    build:
+      context: ../
+      dockerfile: services/payment-mock/Dockerfile
+    container_name: blinkut-payment-mock
+    ports:
+      - "3004:3004"
+    environment:
+      - NODE_ENV=development
+      - PORT=3004
+      - WEBHOOK_SECRET=whsec_aiopen_r2_test
+      - CHECKOUT_WEBHOOK_URL=http://checkout:3003/api/payments/webhook
+      - LOG_LEVEL=info
+    env_file:
+      - ../.env
+    restart: unless-stopped
+
+  notifier:
+    build:
+      context: ../
+      dockerfile: services/notifier/Dockerfile
+    container_name: blinkut-notifier
+    environment:
+      - NODE_ENV=development
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=blinkut
+      - POSTGRES_PASSWORD=blinkut_dev
+      - POSTGRES_DB=blinkut
+      - KAFKA_BROKERS=redpanda:29092
+      - LOG_LEVEL=info
+    env_file:
+      - ../.env
+    depends_on:
+      - postgres
+      - redpanda
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  redpanda-data:
+  prometheus-data:
+  grafana-data:

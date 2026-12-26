@@ -1,0 +1,13 @@
+{
+  "dashboard": {
+    "title": "Blinkut Flash Sale Dashboard",
+    "tags": ["blinkut", "flash-sale"],
+    "timezone": "browser",
+    "panels": [],
+    "schemaVersion": 16,
+    "version": 0,
+    "refresh": "5s"
+  },
+  "folderTitle": "Blinkut",
+  "overwrite": true
+}

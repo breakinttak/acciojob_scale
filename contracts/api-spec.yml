@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: Blinkut Flash Sale API
+  description: Zero-oversell inventory system for flash sales
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000/api
+    description: Development gateway
+
+paths:
+  # API endpoints to be documented
+  /stores/{storeId}/products:
+    get:
+      summary: Get products for a store
+      description: Returns cached product list with real-time stock (CQRS read model)
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Product list
+          
+  /cart/reserve:
+    post:
+      summary: Reserve inventory
+      description: Atomically reserve stock with TTL (PostgreSQL transaction)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                store_id:
+                  type: string
+                product_id:
+                  type: string
+                qty:
+                  type: integer
+      responses:
+        '200':
+          description: Reservation created
+        '409':
+          description: Sold out
+        '429':
+          description: Rate limited (waiting room)
+          
+  /checkout:
+    post:
+      summary: Complete checkout
+      description: Saga orchestration (reserve → payment → confirm)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reservation_id:
+                  type: string
+      responses:
+        '200':
+          description: Order created
+          
+  /orders/{id}:
+    get:
+      summary: Get order status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order details
+          
+  /payments/webhook:
+    post:
+      summary: Payment webhook
+      description: Signed webhook from payment provider
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Webhook processed
+          
+  /eval/setup:
+    post:
+      summary: Test evaluation setup
+      description: Seeds test data (enabled via ENABLE_EVAL_ENDPOINTS)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                store_id:
+                  type: string
+                product_id:
+                  type: string
+                stock:
+                  type: integer
+                users:
+                  type: integer
+      responses:
+        '200':
+          description: Test data seeded

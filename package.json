@@ -1,0 +1,31 @@
+{
+  "name": "blinkut-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blinkut flash sale platform - zero oversell inventory system",
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter gateway dev\" \"pnpm --filter catalog dev\" \"pnpm --filter inventory dev\" \"pnpm --filter checkout dev\" \"pnpm --filter notifier dev\" \"pnpm --filter payment-mock dev\"",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "clean": "pnpm -r clean && rm -rf node_modules",
+    "docker:up": "docker-compose -f deploy/docker-compose.yml up -d",
+    "docker:down": "docker-compose -f deploy/docker-compose.yml down",
+    "docker:logs": "docker-compose -f deploy/docker-compose.yml logs -f",
+    "load-test": "k6 run tests/load/flash-sale.js",
+    "autocannon": "node tests/autocannon-test.js",
+    "dev:inventory": "pnpm --filter @blinkut/inventory dev",
+    "dev:catalog": "pnpm --filter @blinkut/catalog dev",
+    "dev:checkout": "pnpm --filter @blinkut/checkout dev"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.6",
+    "autocannon": "^9.0.0",
+    "concurrently": "^8.2.2",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}
